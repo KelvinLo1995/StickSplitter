@@ -1,0 +1,2108 @@
+<!DOCTYPE html>
+<html lang="zh-HK" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WhatsApp Sticker Studio (手動分割線版)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'Noto Sans TC', 'sans-serif'] },
+          colors: {
+            wa: {
+              green: '#10b981',
+              bright: '#25D366',
+              dark: '#059669'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    html, body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      max-width: 100vw;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+      background-color: #0f172a;
+      color: #f1f5f9;
+    }
+    /* Transparent checkerboard background */
+    .checkerboard {
+      background-color: #1e293b;
+      background-image:
+        linear-gradient(45deg, #334155 25%, transparent 25%),
+        linear-gradient(-45deg, #334155 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #334155 75%),
+        linear-gradient(-45deg, transparent 75%, #334155 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+    }
+    /* Native iOS/Mobile file input overlay - guarantees tap works in Safari & WKWebView */
+    .native-file-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+      z-index: 30;
+      font-size: 16px;
+    }
+    input[type="range"] {
+      accent-color: #10b981;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 16px rgba(16, 185, 129, 0.35); }
+      50% { box-shadow: 0 0 30px rgba(16, 185, 129, 0.75); }
+    }
+    .glow-ring {
+      animation: pulseGlow 1.5s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-emerald-500 selection:text-slate-950">
+
+  <!-- Full-Screen Animated Progress Loading Overlay -->
+  <div id="progressOverlay" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-sm w-full p-6 shadow-2xl flex flex-col items-center text-center gap-4 glow-ring">
+      <div class="relative w-16 h-16 flex items-center justify-center">
+        <svg class="w-16 h-16 animate-spin text-emerald-400" viewBox="0 0 24 24" fill="none">
+          <circle class="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+          <path class="opacity-95" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <span id="progressPercentText" class="absolute text-xs font-extrabold text-white font-mono">0%</span>
+      </div>
+      <div class="space-y-1 w-full">
+        <h3 id="progressTitle" class="text-base font-bold text-white">1/4 讀取圖片中...</h3>
+        <p id="progressSubtitle" class="text-xs text-slate-300 leading-relaxed">Reading image &amp; preparing workspace...</p>
+      </div>
+      <div class="w-full bg-slate-800 rounded-full h-3 overflow-hidden border border-slate-700 p-0.5">
+        <div id="progressBarFill" class="bg-gradient-to-r from-emerald-600 via-emerald-400 to-teal-300 h-full rounded-full transition-all duration-150 ease-out" style="width: 5%"></div>
+      </div>
+      <div class="w-full flex items-center justify-between text-[10px] text-slate-400 font-medium px-1">
+        <span id="stepDot1" class="text-emerald-400 font-bold">1. 讀取</span>
+        <span>→</span>
+        <span id="stepDot2">2. 智能去背</span>
+        <span>→</span>
+        <span id="stepDot3">3. 分割切圖</span>
+        <span>→</span>
+        <span id="stepDot4">4. 完成</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sticky Header -->
+  <header class="sticky top-0 z-40 border-b border-slate-800 bg-slate-900/95 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <svg class="w-5 h-5 sm:w-6 sm:h-6 text-slate-950" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86s.274.072.376-.043c.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.045.072.045.419-.1.824z"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white flex items-center gap-1.5">
+            <span class="truncate">WhatsApp Sticker Studio</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30 shrink-0">手動分割線版</span>
+          </h1>
+          <p class="text-[11px] text-slate-400 truncate">人手拉線切圖 • 排除標題/黑邊 • <code class="text-emerald-400">.wastickers</code></p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="btnHelp" class="min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition border border-slate-700">
+          ❓ 教學
+        </button>
+
+        <!-- Native Overlaid File Input Button in Header -->
+        <label for="fileInputHeader" class="relative overflow-hidden min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition shadow-lg shadow-emerald-500/25 flex items-center gap-1.5 cursor-pointer select-none">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+          <span>上載截圖</span>
+          <input type="file" id="fileInputHeader" accept="image/*" class="native-file-overlay" />
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notification Toast -->
+  <div id="toast" class="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:bottom-5 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none flex justify-center sm:justify-end">
+    <div class="bg-slate-800 border border-slate-700 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 max-w-sm w-full sm:w-auto">
+      <div id="toastIcon" class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 font-bold">✓</div>
+      <p id="toastMsg" class="text-xs sm:text-sm font-medium break-words"></p>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
+
+    <!-- Left Column: Step 1 Interactive Canvas & Manual Split Lines (7 cols) -->
+    <section class="lg:col-span-7 flex flex-col gap-4 min-w-0">
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xl flex flex-col gap-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+            <h2 class="text-xs sm:text-sm font-bold text-white truncate">1. 人手拉分割線 &amp; 智能去背 (Manual Split &amp; BG)</h2>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs">
+            <label for="fileInputReplace" id="lblReplaceImage" class="relative overflow-hidden min-h-[36px] px-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold transition cursor-pointer hidden items-center">
+              <span>換新截圖</span>
+              <input type="file" id="fileInputReplace" accept="image/*" class="native-file-overlay" />
+            </label>
+            <button type="button" id="btnResetSource" class="min-h-[36px] px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition hidden">重設原圖</button>
+            <button type="button" id="btnClearAll" class="min-h-[36px] px-2.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 border border-rose-800/60 transition">重設 / Clear</button>
+          </div>
+        </div>
+
+        <!-- Native Overlaid Dropzone (iPhone Safari & Desktop Friendly) -->
+        <label for="fileInputMain" id="dropzone" class="relative overflow-hidden border-2 border-dashed border-slate-700 hover:border-emerald-400 active:border-emerald-400 rounded-2xl p-6 sm:p-12 text-center transition cursor-pointer bg-slate-950/60 flex flex-col items-center justify-center gap-3 min-h-[270px] select-none">
+          <input type="file" id="fileInputMain" accept="image/*" class="native-file-overlay" />
+          <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-800/90 flex items-center justify-center text-emerald-400 mb-1 pointer-events-none">
+            <svg class="w-7 h-7 sm:w-8 sm:h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          </div>
+          <h3 class="text-sm sm:text-base font-bold text-white pointer-events-none">撳呢度揀截圖，或直接貼上 (Ctrl+V / Cmd+V)</h3>
+          <p class="text-xs text-slate-400 max-w-md leading-relaxed pointer-events-none">
+            專為 IG / 小紅書 / LINE 貼圖截圖設計：可以人手拖拉紅藍分割線、一撳排除頂部標題同手機黑邊，再一鍵去背切出貼圖！
+          </p>
+          <span class="mt-1 px-6 py-3 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 pointer-events-none">
+            選擇相片 (Select Image)
+          </span>
+        </label>
+
+        <!-- Interactive Editor Workspace (Shown After Upload) -->
+        <div id="editorContainer" class="hidden flex-col gap-3">
+
+          <!-- Mode Switcher Tabs -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+            <button type="button" data-mode="lines" class="mode-btn active min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-extrabold bg-emerald-500 text-slate-950 flex items-center justify-center gap-1 transition">
+              <span>✂️</span> 人手拉分割線
+            </button>
+            <button type="button" data-mode="boxes" class="mode-btn min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 flex items-center justify-center gap-1 transition">
+              <span>🔲</span> 自由畫框模式
+            </button>
+            <button type="button" data-mode="bg" class="mode-btn min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 flex items-center justify-center gap-1 transition">
+              <span>🪄</span> 點擊背景去背
+            </button>
+            <button type="button" data-mode="brush" class="mode-btn min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 flex items-center justify-center gap-1 transition">
+              <span>🧹</span> 擦膠 / 還原
+            </button>
+          </div>
+
+          <!-- Context Toolbar 1: Manual Split Lines Controls -->
+          <div id="toolbarLines" class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 flex flex-col gap-2.5">
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <button type="button" id="btnAddHLine" class="min-h-[44px] px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 active:scale-95 text-rose-300 border border-rose-500/40 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <span>＋ 加橫線 (H-Line)</span>
+              </button>
+              <button type="button" id="btnAddVLine" class="min-h-[44px] px-3 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 active:scale-95 text-sky-300 border border-sky-500/40 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <span>＋ 加直線 (V-Line)</span>
+              </button>
+              <button type="button" id="btnDeleteSelectedLine" class="col-span-2 sm:col-span-1 min-h-[44px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 border border-slate-700 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+                <span>🗑️ 刪除選中線</span>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="btnPreset3x3" class="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-300 border border-slate-700 font-bold text-xs transition">
+                ⚡ 快速預設 3×3
+              </button>
+              <button type="button" id="btnPreset3x4" class="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-emerald-300 border border-slate-700 font-bold text-xs transition">
+                ⚡ 快速預設 3×4
+              </button>
+              <button type="button" id="btnClearLines" class="min-h-[42px] px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 border border-slate-800 font-semibold text-xs transition">
+                🧹 清除全部線
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-snug bg-slate-900/90 px-3 py-2 rounded-lg border border-slate-800/80">
+              💡 <strong>操作貼士</strong>：拖拉<span class="text-rose-400 font-bold">紅線</span>／<span class="text-sky-400 font-bold">藍線</span>隔開貼圖；<strong>直接撳一下任何格仔</strong>即可切換 <span class="text-emerald-400 font-bold">✅ #保留</span> 或 <span class="text-rose-400 font-bold">❌ 排除</span>（用嚟飛走頂部標題同手機黑邊）！
+            </p>
+          </div>
+
+          <!-- Context Toolbar 2: Custom Box Crop Mode -->
+          <div id="toolbarBoxes" class="hidden bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-bold text-white">🔲 自由畫框模式 (Custom Boxes)</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" id="btnUndoBox" class="min-h-[40px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 font-semibold">↩ 刪除最後一框</button>
+                <button type="button" id="btnClearBoxes" class="min-h-[40px] px-3 rounded-lg bg-rose-950/70 hover:bg-rose-900 text-xs text-rose-300 font-semibold">🧹 清空方框</button>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-snug">
+              用手指或滑鼠直接喺圖片上拖拉出方框，框住「公仔＋飄浮文字」；撳一下已畫好嘅方框亦可切換 <strong>✅ 保留 / ❌ 排除</strong>。
+            </p>
+          </div>
+
+          <!-- Context Toolbar 3: Smart Background Removal -->
+          <div id="toolbarBg" class="hidden bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 flex-col gap-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" data-bgmode="flood" class="bgmode-btn active min-h-[44px] px-3 py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs text-left flex flex-col justify-center transition">
+                <span>🌊 邊緣去背 (保護公仔內部白色)</span>
+                <span class="text-[10px] opacity-80 font-medium">適合白底/淺灰底＋白色公仔（如尾熊仔）</span>
+              </button>
+              <button type="button" data-bgmode="global" class="bgmode-btn min-h-[44px] px-3 py-2 rounded-xl bg-slate-800 text-slate-200 border border-slate-700 font-bold text-xs text-left flex flex-col justify-center transition">
+                <span>🎯 全圖同色去背 (連封閉空隙)</span>
+                <span class="text-[10px] text-slate-400 font-medium">適合螢光綠底/深灰底＋交叉腳中間空隙</span>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="btnAutoBgDetect" class="flex-1 min-h-[44px] px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-xs transition">
+                ✨ 一鍵自動偵測背景並去背
+              </button>
+              <button type="button" id="btnUndoBg" class="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 disabled:opacity-40 transition" disabled>
+                ↩ Undo 去背
+              </button>
+            </div>
+
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-300 font-medium">顏色容許度 (Color Tolerance)</span>
+                <span id="valTolerance" class="text-emerald-400 font-mono font-bold">42</span>
+              </div>
+              <input id="sliderTolerance" type="range" min="5" max="140" value="42" class="w-full h-2.5 bg-slate-800 rounded-lg cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- Context Toolbar 4: Eraser / Restore Brush -->
+          <div id="toolbarBrush" class="hidden bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 flex-col gap-2.5">
+            <div class="flex items-center gap-2">
+              <button type="button" data-brush="eraser" class="brush-btn active flex-1 min-h-[44px] px-3 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs">🧹 擦膠抹走雜點</button>
+              <button type="button" data-brush="restore" class="brush-btn flex-1 min-h-[44px] px-3 rounded-xl bg-slate-800 text-slate-200 border border-slate-700 font-bold text-xs">🖌️ 還原原圖細節</button>
+              <button type="button" id="btnUndoBrush" class="min-h-[44px] px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 disabled:opacity-40" disabled>↩ Undo</button>
+            </div>
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-300 font-medium">筆刷大細 (Brush Size)</span>
+                <span id="valBrush" class="text-emerald-400 font-mono font-bold">20px</span>
+              </div>
+              <input id="sliderBrush" type="range" min="4" max="64" value="20" class="w-full h-2.5 bg-slate-800 rounded-lg cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- Interactive Canvas Container (touch-action: none prevents accidental iPhone scrolling) -->
+          <div class="relative w-full rounded-xl overflow-hidden checkerboard border border-slate-700 flex items-center justify-center bg-slate-950">
+            <canvas id="compositeCanvas" class="max-w-full max-h-[68vh] w-auto h-auto block select-none" style="touch-action: none;"></canvas>
+          </div>
+
+          <!-- Quick BG Auto-Remove + Primary Cut CTA -->
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-0.5">
+            <label class="sm:col-span-5 min-h-[48px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 flex items-center gap-2 cursor-pointer select-none">
+              <input id="chkAutoRemoveBgOnCut" type="checkbox" checked class="w-4 h-4 rounded accent-emerald-500 shrink-0" />
+              <div class="min-w-0">
+                <span class="text-xs font-bold text-white block truncate">切圖時自動去背</span>
+                <span class="text-[10px] text-slate-400 block truncate">自動清除每格周圍底色</span>
+              </div>
+            </label>
+
+            <button type="button" id="btnCutStickers" class="sm:col-span-7 min-h-[52px] px-4 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-105 active:scale-[0.99] text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/25 transition flex items-center justify-center gap-2">
+              <span>✂️ 按分割線切出貼圖 (<span id="activeCellCounter">0</span> 張)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Right Column: Border Settings, Export & Preview (5 cols) -->
+    <section class="lg:col-span-5 flex flex-col gap-4 min-w-0">
+
+      <!-- Step 2: Border Style & WhatsApp Export -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xl flex flex-col gap-3.5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+            <h2 class="text-xs sm:text-sm font-bold text-white">2. 貼圖白邊與 WhatsApp 匯出</h2>
+          </div>
+          <span class="text-[11px] text-slate-400 font-mono">512×512 px</span>
+        </div>
+
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-2">
+            <label class="flex items-center gap-2 cursor-pointer min-w-0">
+              <input id="chkOutline" type="checkbox" checked class="w-4 h-4 rounded accent-emerald-500 cursor-pointer shrink-0" />
+              <span class="text-xs font-semibold text-white truncate">白色貼圖邊框 (White Outline)</span>
+            </label>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[11px] text-slate-400">邊框色:</span>
+              <input id="outlineColor" type="color" value="#ffffff" class="w-7 h-7 rounded cursor-pointer bg-transparent border-0" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="min-w-0">
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-400 truncate">邊框粗幼</span>
+                <span id="valOutlineWidth" class="text-emerald-400 font-mono font-bold shrink-0">10px</span>
+              </div>
+              <input id="sliderOutlineWidth" type="range" min="0" max="26" value="10" class="w-full h-2.5 bg-slate-800 rounded-lg cursor-pointer" />
+            </div>
+            <div class="min-w-0">
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="text-slate-400 truncate">留白邊距</span>
+                <span id="valPadding" class="text-emerald-400 font-mono font-bold shrink-0">22px</span>
+              </div>
+              <input id="sliderPadding" type="range" min="6" max="60" value="22" class="w-full h-2.5 bg-slate-800 rounded-lg cursor-pointer" />
+            </div>
+          </div>
+
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="chkShadow" type="checkbox" checked class="w-4 h-4 rounded accent-emerald-500 cursor-pointer shrink-0" />
+            <span class="text-xs text-slate-300">柔和陰影 (令白邊喺 WhatsApp 淺色背景更突出)</span>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="min-w-0">
+            <label class="text-[11px] text-slate-400 block mb-1 truncate">貼圖包名稱 (Pack Name)</label>
+            <input id="packTitle" type="text" value="My Sticker Pack" maxlength="40" class="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400" />
+          </div>
+          <div class="min-w-0">
+            <label class="text-[11px] text-slate-400 block mb-1 truncate">作者 (Author)</label>
+            <input id="packAuthor" type="text" value="Sticker Studio" maxlength="40" class="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-emerald-400" />
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2 pt-0.5">
+          <button type="button" id="btnExportWastickers" class="w-full min-h-[50px] py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-400 hover:brightness-105 active:scale-[0.99] text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+            <span>📦 下載 .wastickers 貼圖包 (一鍵匯入 Sticker Maker)</span>
+          </button>
+
+          <button type="button" id="btnExportZip" class="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-700 transition flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed" disabled>
+            <span>🖼️ 下載全部透明 PNG (ZIP)</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 3: Sticker Pack Preview -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xl flex flex-col gap-3 flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <h2 class="text-xs sm:text-sm font-bold text-white">3. 貼圖預覽 (Sticker Pack Preview)</h2>
+            <span id="packCountBadge" class="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">0 / 30</span>
+          </div>
+          <button type="button" id="btnClearPack" class="text-xs text-rose-400 hover:text-rose-300 font-semibold hidden">清空預覽</button>
+        </div>
+
+        <p id="packMinWarning" class="text-[11px] text-amber-300 bg-amber-950/50 border border-amber-800/60 rounded-xl px-3 py-2 hidden">
+          ⚠️ WhatsApp 規定每套貼圖包最少需要 <strong>3 張貼圖</strong>（最多 30 張）。
+        </p>
+
+        <div id="emptyPackState" class="flex-1 min-h-[190px] border border-dashed border-slate-800 rounded-xl flex flex-col items-center justify-center text-center p-5 gap-2">
+          <span class="text-3xl">✂️</span>
+          <p class="text-xs font-semibold text-slate-300">尚未切出貼圖</p>
+          <p class="text-[11px] text-slate-500 max-w-xs leading-relaxed">
+            上載截圖後，調整好紅藍分割線並點擊排除唔要嘅格仔，再按 <strong>「按分割線切出貼圖」</strong> 即可預覽！
+          </p>
+        </div>
+
+        <div id="stickerGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[540px] overflow-y-auto pr-1 hidden">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Help Modal -->
+  <div id="helpModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <span class="text-emerald-400">📲</span> 手動分割線切圖 &amp; 匯入教學
+        </h3>
+        <button type="button" id="btnCloseHelp" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center">✕</button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+        <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+          <h4 class="font-bold text-emerald-400 text-sm mb-1">第 1 步：用紅藍分割線框出每隻貼圖</h4>
+          <p class="text-slate-300">
+            上載 IG / 小紅書截圖後，系統會自動擺好 <code class="text-emerald-300">3×3</code> 分割線。你可以用手指拖拉<strong>紅線（橫線）</strong>同<strong>藍線（直線）</strong>，將每隻公仔連埋隔離啲文字框喺同一格入面。
+          </p>
+        </div>
+        <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+          <h4 class="font-bold text-rose-400 text-sm mb-1">第 2 步：一撳排除頂部標題同手機黑邊</h4>
+          <p class="text-slate-300">
+            唔需要特登刪線！只要<strong>用手指撳一下</strong>最頂行標題（例如「社畜工作用貼圖」）或者底部 IG 按鈕嗰格，嗰格就會變成 <strong class="text-rose-400">❌ 排除</strong>，切圖時會自動略過。
+          </p>
+        </div>
+        <div class="bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+          <h4 class="font-bold text-white text-sm mb-1">第 3 步：匯入落 WhatsApp (Sticker Maker Studio)</h4>
+          <ol class="list-decimal list-inside space-y-1 text-slate-300">
+            <li>撳 <strong>「下載 .wastickers 貼圖包」</strong>。</li>
+            <li>喺 iPhone「檔案 (Files)」App 撳一下嗰個 <code class="text-emerald-400">.wastickers</code> 檔，揀「分享」→ 揀 <strong>Sticker Maker Studio</strong> 圖示。</li>
+            <li>App 會自動載入全部去好背同加好白邊嘅貼圖，撳 <strong>Add to WhatsApp</strong> 即刻用得！</li>
+          </ol>
+        </div>
+      </div>
+      <button type="button" id="btnGotItHelp" class="w-full min-h-[44px] rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs hover:bg-emerald-400 transition">明白晒，開始整貼圖！</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Pure Client-Side PKZIP / .wastickers Archive Builder (Zero External Dependencies)
+     * Generates valid uncompressed STORE PKZIP archives offline & in any mobile sandbox.
+     */
+    const PureZipBuilder = (() => {
+      const crcTable = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) {
+          c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        }
+        crcTable[i] = c >>> 0;
+      }
+
+      function crc32(bytes) {
+        let crc = 0xFFFFFFFF;
+        for (let i = 0; i < bytes.length; i++) {
+          crc = crcTable[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+      }
+
+      function encodeUtf8(str) {
+        return new TextEncoder().encode(str);
+      }
+
+      function buildZipBlob(files) {
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        for (const file of files) {
+          const nameBytes = encodeUtf8(file.name);
+          const dataBytes = file.data;
+          const crc = crc32(dataBytes);
+          const size = dataBytes.length;
+
+          const localHeader = new Uint8Array(30 + nameBytes.length);
+          const lv = new DataView(localHeader.buffer);
+          lv.setUint32(0, 0x04034b50, true);
+          lv.setUint16(4, 20, true);
+          lv.setUint16(6, 0x0800, true);
+          lv.setUint16(8, 0, true); // STORE
+          lv.setUint16(10, 0, true);
+          lv.setUint16(12, 0x21, true);
+          lv.setUint32(14, crc, true);
+          lv.setUint32(18, size, true);
+          lv.setUint32(22, size, true);
+          lv.setUint16(26, nameBytes.length, true);
+          lv.setUint16(28, 0, true);
+          localHeader.set(nameBytes, 30);
+
+          localParts.push(localHeader, dataBytes);
+
+          const centralHeader = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(centralHeader.buffer);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0x0800, true);
+          cv.setUint16(10, 0, true);
+          cv.setUint16(12, 0, true);
+          cv.setUint16(14, 0x21, true);
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, size, true);
+          cv.setUint32(24, size, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint16(30, 0, true);
+          cv.setUint16(32, 0, true);
+          cv.setUint16(34, 0, true);
+          cv.setUint16(36, 0, true);
+          cv.setUint32(38, 0, true);
+          cv.setUint32(42, offset, true);
+          centralHeader.set(nameBytes, 46);
+
+          centralParts.push(centralHeader);
+          offset += localHeader.length + size;
+        }
+
+        const centralOffset = offset;
+        let centralSize = 0;
+        for (const cp of centralParts) centralSize += cp.length;
+
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, files.length, true);
+        ev.setUint16(10, files.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, centralOffset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+      }
+
+      return { buildZipBlob, encodeUtf8 };
+    })();
+
+    /**
+     * Application State
+     */
+    const state = {
+      originalImage: null,
+      width: 0,
+      height: 0,
+      // Offscreen canvas storing the editable image pixels (after BG removal / eraser)
+      workCanvas: document.createElement('canvas'),
+      history: [],
+
+      // Active UI mode: 'lines' | 'boxes' | 'bg' | 'brush'
+      mode: 'lines',
+      bgMode: 'flood',     // 'flood' (protects white interiors) | 'global' (clears trapped pockets)
+      brushType: 'eraser', // 'eraser' | 'restore'
+      tolerance: 42,
+      brushSize: 20,
+
+      // Manual Split Lines state (in image pixel coordinates)
+      hLines: [], // sorted array of y positions
+      vLines: [], // sorted array of x positions
+      excludedCells: new Set(), // keys formatted as `${rowIdx}_${colIdx}`
+      selectedLine: null, // { type: 'h' | 'v', index: number }
+      draggingLine: null, // { type: 'h' | 'v', index: number, moved: boolean }
+
+      // Custom Box Crop state
+      customBoxes: [], // Array of { x, y, w, h, excluded: boolean }
+      drawingBoxStart: null,
+      drawingBoxCurrent: null,
+
+      // Brush drawing state
+      isBrushing: false,
+
+      // Exported Sticker Pack
+      stickers: [],
+      outlineEnabled: true,
+      outlineColor: '#ffffff',
+      outlineWidth: 10,
+      padding: 22,
+      shadowEnabled: true
+    };
+
+    const workCtx = state.workCanvas.getContext('2d', { willReadFrequently: true });
+    const compositeCanvas = document.getElementById('compositeCanvas');
+    const compCtx = compositeCanvas.getContext('2d');
+
+    const fileInputHeader = document.getElementById('fileInputHeader');
+    const fileInputMain = document.getElementById('fileInputMain');
+    const fileInputReplace = document.getElementById('fileInputReplace');
+    const lblReplaceImage = document.getElementById('lblReplaceImage');
+    const dropzone = document.getElementById('dropzone');
+    const editorContainer = document.getElementById('editorContainer');
+
+    const progressOverlay = document.getElementById('progressOverlay');
+    const progressPercentText = document.getElementById('progressPercentText');
+    const progressTitle = document.getElementById('progressTitle');
+    const progressSubtitle = document.getElementById('progressSubtitle');
+    const progressBarFill = document.getElementById('progressBarFill');
+
+    const activeCellCounter = document.getElementById('activeCellCounter');
+    const stickerGrid = document.getElementById('stickerGrid');
+    const emptyPackState = document.getElementById('emptyPackState');
+    const packCountBadge = document.getElementById('packCountBadge');
+    const packMinWarning = document.getElementById('packMinWarning');
+    const btnExportWastickers = document.getElementById('btnExportWastickers');
+    const btnExportZip = document.getElementById('btnExportZip');
+    const btnResetSource = document.getElementById('btnResetSource');
+    const btnClearPack = document.getElementById('btnClearPack');
+
+    // --- Smooth Frame Yield Helper ---
+    function nextFrame(ms = 22) {
+      return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, ms)));
+    }
+
+    async function showProgress(percent, title, subtitle, stepIdx = 1) {
+      progressOverlay.classList.remove('hidden');
+      progressOverlay.classList.add('flex');
+      const clamped = Math.max(2, Math.min(100, Math.round(percent)));
+      progressPercentText.textContent = `${clamped}%`;
+      progressBarFill.style.width = `${clamped}%`;
+      if (title) progressTitle.textContent = title;
+      if (subtitle) progressSubtitle.textContent = subtitle;
+
+      [1, 2, 3, 4].forEach((idx) => {
+        const el = document.getElementById(`stepDot${idx}`);
+        if (!el) return;
+        if (idx <= stepIdx) {
+          el.classList.add('text-emerald-400', 'font-bold');
+        } else {
+          el.classList.remove('text-emerald-400', 'font-bold');
+        }
+      });
+      await nextFrame(18);
+    }
+
+    async function hideProgress(doneTitle = '4/4 完成！') {
+      await showProgress(100, doneTitle, 'Ready!', 4);
+      await nextFrame(160);
+      progressOverlay.classList.add('hidden');
+      progressOverlay.classList.remove('flex');
+    }
+
+    function forceHideProgress() {
+      progressOverlay.classList.add('hidden');
+      progressOverlay.classList.remove('flex');
+    }
+
+    // --- Toast Notification ---
+    let toastTimer = null;
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMsg');
+      const toastIcon = document.getElementById('toastIcon');
+      toastMsg.textContent = msg;
+      toastIcon.textContent = isError ? '!' : '✓';
+      toastIcon.className = isError
+        ? 'w-6 h-6 rounded-full bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0 font-bold'
+        : 'w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 font-bold';
+      toast.classList.remove('translate-y-24', 'opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-24', 'opacity-0');
+      }, 3600);
+    }
+
+    // --- Detect Content Region (Skips Pure Black Phone Letterbox Bars on Top/Bottom) ---
+    function detectMainContentBounds() {
+      const w = state.width;
+      const h = state.height;
+      const data = workCtx.getImageData(0, 0, w, h).data;
+
+      function isUniformBlackRow(y) {
+        let darkCount = 0;
+        const step = Math.max(1, Math.floor(w / 60));
+        let total = 0;
+        for (let x = 0; x < w; x += step) {
+          const idx = (y * w + x) * 4;
+          total++;
+          if (data[idx + 3] < 20 || (data[idx] < 24 && data[idx + 1] < 24 && data[idx + 2] < 24)) {
+            darkCount++;
+          }
+        }
+        return darkCount / Math.max(1, total) > 0.94;
+      }
+
+      let top = 0;
+      while (top < h * 0.35 && isUniformBlackRow(top)) top++;
+
+      let bottom = h;
+      while (bottom > h * 0.65 && isUniformBlackRow(bottom - 1)) bottom--;
+
+      if (bottom - top < h * 0.3) {
+        top = 0;
+        bottom = h;
+      }
+      return { top, bottom, left: 0, right: w };
+    }
+
+    // --- Apply Preset Grid Lines (e.g., 3x3 or 3x4) ---
+    function applyGridPreset(cols, rows, autoExcludeHeader = true) {
+      if (!state.width) return;
+      const bounds = detectMainContentBounds();
+      const contentH = bounds.bottom - bounds.top;
+      const contentW = bounds.right - bounds.left;
+
+      state.hLines = [];
+      state.vLines = [];
+      state.excludedCells.clear();
+      state.selectedLine = null;
+
+      // If screenshot is tall (e.g. phone screenshot with header banner), add a top header line
+      let gridTop = bounds.top;
+      let hasHeaderRow = false;
+      if (autoExcludeHeader && (bounds.top > 12 || state.height > state.width * 1.18)) {
+        const headerBottom = Math.round(bounds.top + contentH * 0.16);
+        state.hLines.push(headerBottom);
+        gridTop = headerBottom;
+        hasHeaderRow = true;
+      }
+
+      const activeH = bounds.bottom - gridTop;
+      // Add interior horizontal lines + bottom boundary if phone bottom bar exists
+      for (let r = 1; r < rows; r++) {
+        state.hLines.push(Math.round(gridTop + (activeH * r) / rows));
+      }
+      if (bounds.bottom < state.height - 12) {
+        state.hLines.push(bounds.bottom);
+      }
+
+      // Add vertical lines
+      for (let c = 1; c < cols; c++) {
+        state.vLines.push(Math.round(bounds.left + (contentW * c) / cols));
+      }
+
+      sortLines();
+
+      // Automatically mark top header row and bottom phone bar row as excluded
+      if (hasHeaderRow) {
+        for (let c = 0; c < cols; c++) {
+          state.excludedCells.add(`0_${c}`);
+        }
+      }
+      if (bounds.bottom < state.height - 12) {
+        const lastRow = state.hLines.length;
+        for (let c = 0; c < cols; c++) {
+          state.excludedCells.add(`${lastRow}_${c}`);
+        }
+      }
+
+      renderCompositeCanvas();
+    }
+
+    function sortLines() {
+      state.hLines.sort((a, b) => a - b);
+      state.vLines.sort((a, b) => a - b);
+    }
+
+    // --- Compute Active Grid Cells from H-Lines & V-Lines ---
+    function getGridCells() {
+      if (!state.width) return [];
+      const yEdges = [0, ...state.hLines, state.height];
+      const xEdges = [0, ...state.vLines, state.width];
+      const cells = [];
+      let includedCount = 0;
+
+      for (let r = 0; r < yEdges.length - 1; r++) {
+        const y0 = Math.round(yEdges[r]);
+        const y1 = Math.round(yEdges[r + 1]);
+        if (y1 - y0 < 8) continue;
+
+        for (let c = 0; c < xEdges.length - 1; c++) {
+          const x0 = Math.round(xEdges[c]);
+          const x1 = Math.round(xEdges[c + 1]);
+          if (x1 - x0 < 8) continue;
+
+          const key = `${r}_${c}`;
+          const excluded = state.excludedCells.has(key);
+          if (!excluded) includedCount++;
+
+          cells.push({
+            key,
+            row: r,
+            col: c,
+            x: x0,
+            y: y0,
+            w: x1 - x0,
+            h: y1 - y0,
+            excluded,
+            labelNumber: excluded ? null : includedCount
+          });
+        }
+      }
+      return cells;
+    }
+
+    function getIncludedRegions() {
+      if (state.mode === 'boxes' && state.customBoxes.length > 0) {
+        return state.customBoxes
+          .filter((b) => !b.excluded && b.w > 10 && b.h > 10)
+          .map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h }));
+      }
+      return getGridCells()
+        .filter((c) => !c.excluded)
+        .map((c) => ({ x: c.x, y: c.y, w: c.w, h: c.h }));
+    }
+
+    function updateActiveCounter() {
+      const count = getIncludedRegions().length;
+      activeCellCounter.textContent = count;
+    }
+
+    // --- Render Interactive Composite Canvas (Image + Lines + Cell Toggles) ---
+    function renderCompositeCanvas() {
+      if (!state.width) return;
+      const w = state.width;
+      const h = state.height;
+      compositeCanvas.width = w;
+      compositeCanvas.height = h;
+
+      compCtx.clearRect(0, 0, w, h);
+      compCtx.drawImage(state.workCanvas, 0, 0);
+
+      const scaleFactor = Math.max(1, w / 420);
+
+      if (state.mode === 'boxes') {
+        // Render Custom Boxes Mode
+        let num = 0;
+        state.customBoxes.forEach((box, idx) => {
+          if (!box.excluded) num++;
+          compCtx.save();
+          if (box.excluded) {
+            compCtx.fillStyle = 'rgba(244, 63, 94, 0.35)';
+            compCtx.fillRect(box.x, box.y, box.w, box.h);
+            compCtx.strokeStyle = '#fb7185';
+            compCtx.lineWidth = 2.5 * scaleFactor;
+            compCtx.setLineDash([6 * scaleFactor, 4 * scaleFactor]);
+            compCtx.strokeRect(box.x, box.y, box.w, box.h);
+          } else {
+            compCtx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+            compCtx.fillRect(box.x, box.y, box.w, box.h);
+            compCtx.strokeStyle = '#10b981';
+            compCtx.lineWidth = 2.5 * scaleFactor;
+            compCtx.strokeRect(box.x, box.y, box.w, box.h);
+          }
+
+          // Center pill badge
+          const pillW = 68 * scaleFactor;
+          const pillH = 26 * scaleFactor;
+          const cx = box.x + box.w / 2;
+          const cy = box.y + box.h / 2;
+          compCtx.setLineDash([]);
+          compCtx.fillStyle = box.excluded ? 'rgba(159, 18, 57, 0.92)' : 'rgba(6, 78, 59, 0.92)';
+          roundRect(compCtx, cx - pillW / 2, cy - pillH / 2, pillW, pillH, 13 * scaleFactor);
+          compCtx.fill();
+
+          compCtx.fillStyle = '#ffffff';
+          compCtx.font = `bold ${Math.round(12 * scaleFactor)}px Inter, "Noto Sans TC", sans-serif`;
+          compCtx.textAlign = 'center';
+          compCtx.textBaseline = 'middle';
+          compCtx.fillText(box.excluded ? '❌ 排除' : `✅ #${num}`, cx, cy + 1);
+          compCtx.restore();
+        });
+
+        if (state.drawingBoxStart && state.drawingBoxCurrent) {
+          const x = Math.min(state.drawingBoxStart.x, state.drawingBoxCurrent.x);
+          const y = Math.min(state.drawingBoxStart.y, state.drawingBoxCurrent.y);
+          const bw = Math.abs(state.drawingBoxCurrent.x - state.drawingBoxStart.x);
+          const bh = Math.abs(state.drawingBoxCurrent.y - state.drawingBoxStart.y);
+          compCtx.save();
+          compCtx.strokeStyle = '#38bdf8';
+          compCtx.lineWidth = 3 * scaleFactor;
+          compCtx.strokeRect(x, y, bw, bh);
+          compCtx.fillStyle = 'rgba(56, 189, 248, 0.2)';
+          compCtx.fillRect(x, y, bw, bh);
+          compCtx.restore();
+        }
+      } else {
+        // Render Grid Cells & Draggable Horizontal / Vertical Split Lines
+        const cells = getGridCells();
+        cells.forEach((cell) => {
+          compCtx.save();
+          if (cell.excluded) {
+            compCtx.fillStyle = 'rgba(244, 63, 94, 0.34)';
+            compCtx.fillRect(cell.x, cell.y, cell.w, cell.h);
+          } else {
+            compCtx.fillStyle = 'rgba(16, 185, 129, 0.08)';
+            compCtx.fillRect(cell.x, cell.y, cell.w, cell.h);
+          }
+
+          // Only draw badge if cell is reasonably sized
+          if (cell.w > 28 * scaleFactor && cell.h > 22 * scaleFactor) {
+            const pillW = Math.min(cell.w - 6, 66 * scaleFactor);
+            const pillH = Math.min(cell.h - 4, 25 * scaleFactor);
+            const cx = cell.x + cell.w / 2;
+            const cy = cell.y + cell.h / 2;
+
+            compCtx.fillStyle = cell.excluded ? 'rgba(190, 18, 60, 0.92)' : 'rgba(6, 95, 70, 0.9)';
+            roundRect(compCtx, cx - pillW / 2, cy - pillH / 2, pillW, pillH, 12 * scaleFactor);
+            compCtx.fill();
+
+            compCtx.strokeStyle = cell.excluded ? '#fda4af' : '#6ee7b7';
+            compCtx.lineWidth = 1.2 * scaleFactor;
+            compCtx.stroke();
+
+            compCtx.fillStyle = '#ffffff';
+            compCtx.font = `bold ${Math.round(11.5 * scaleFactor)}px Inter, "Noto Sans TC", sans-serif`;
+            compCtx.textAlign = 'center';
+            compCtx.textBaseline = 'middle';
+            compCtx.fillText(cell.excluded ? '❌ 排除' : `✅ #${cell.labelNumber}`, cx, cy + 0.5);
+          }
+          compCtx.restore();
+        });
+
+        // Draw Horizontal Lines (Red) + Touch Handles
+        state.hLines.forEach((y, idx) => {
+          const isSelected = state.selectedLine && state.selectedLine.type === 'h' && state.selectedLine.index === idx;
+          compCtx.save();
+          compCtx.strokeStyle = isSelected ? '#fde047' : '#fb7185';
+          compCtx.lineWidth = (isSelected ? 4 : 3) * scaleFactor;
+          compCtx.setLineDash([8 * scaleFactor, 5 * scaleFactor]);
+          compCtx.beginPath();
+          compCtx.moveTo(0, y);
+          compCtx.lineTo(w, y);
+          compCtx.stroke();
+
+          // Left & Right circular drag handles
+          compCtx.setLineDash([]);
+          const r = 11 * scaleFactor;
+          [r + 4 * scaleFactor, w - r - 4 * scaleFactor].forEach((hx) => {
+            compCtx.fillStyle = isSelected ? '#facc15' : '#e11d48';
+            compCtx.beginPath();
+            compCtx.arc(hx, y, r, 0, Math.PI * 2);
+            compCtx.fill();
+            compCtx.strokeStyle = '#ffffff';
+            compCtx.lineWidth = 2 * scaleFactor;
+            compCtx.stroke();
+
+            compCtx.fillStyle = isSelected ? '#0f172a' : '#ffffff';
+            compCtx.font = `bold ${Math.round(10 * scaleFactor)}px Inter, sans-serif`;
+            compCtx.textAlign = 'center';
+            compCtx.textBaseline = 'middle';
+            compCtx.fillText('↕', hx, y);
+          });
+          compCtx.restore();
+        });
+
+        // Draw Vertical Lines (Blue) + Touch Handles
+        state.vLines.forEach((x, idx) => {
+          const isSelected = state.selectedLine && state.selectedLine.type === 'v' && state.selectedLine.index === idx;
+          compCtx.save();
+          compCtx.strokeStyle = isSelected ? '#fde047' : '#38bdf8';
+          compCtx.lineWidth = (isSelected ? 4 : 3) * scaleFactor;
+          compCtx.setLineDash([8 * scaleFactor, 5 * scaleFactor]);
+          compCtx.beginPath();
+          compCtx.moveTo(x, 0);
+          compCtx.lineTo(x, h);
+          compCtx.stroke();
+
+          // Top & Bottom circular drag handles
+          compCtx.setLineDash([]);
+          const r = 11 * scaleFactor;
+          [r + 4 * scaleFactor, h - r - 4 * scaleFactor].forEach((hy) => {
+            compCtx.fillStyle = isSelected ? '#facc15' : '#0284c7';
+            compCtx.beginPath();
+            compCtx.arc(x, hy, r, 0, Math.PI * 2);
+            compCtx.fill();
+            compCtx.strokeStyle = '#ffffff';
+            compCtx.lineWidth = 2 * scaleFactor;
+            compCtx.stroke();
+
+            compCtx.fillStyle = isSelected ? '#0f172a' : '#ffffff';
+            compCtx.font = `bold ${Math.round(10 * scaleFactor)}px Inter, sans-serif`;
+            compCtx.textAlign = 'center';
+            compCtx.textBaseline = 'middle';
+            compCtx.fillText('↔', x, hy);
+          });
+          compCtx.restore();
+        });
+      }
+
+      updateActiveCounter();
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    // --- File Upload & Decoding Pipeline ---
+    function resetAllFileInputs() {
+      [fileInputHeader, fileInputMain, fileInputReplace].forEach((el) => {
+        try { el.value = ''; } catch (_) {}
+      });
+    }
+
+    async function loadDecodedImage(img, fileName = 'screenshot') {
+      try {
+        await showProgress(30, '1/4 正在載入截圖...', `Decoding "${fileName}"...`, 1);
+
+        state.originalImage = img;
+        const maxDim = 1350;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxDim || h > maxDim) {
+          const scale = maxDim / Math.max(w, h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+
+        state.width = w;
+        state.height = h;
+        state.workCanvas.width = w;
+        state.workCanvas.height = h;
+        workCtx.clearRect(0, 0, w, h);
+        workCtx.drawImage(img, 0, 0, w, h);
+
+        // Clear previous state & stickers so only current image remains
+        state.history = [];
+        state.stickers = [];
+        state.customBoxes = [];
+        renderStickerGrid();
+        updateUndoButtons();
+
+        dropzone.classList.add('hidden');
+        editorContainer.classList.remove('hidden');
+        editorContainer.classList.add('flex');
+        btnResetSource.classList.remove('hidden');
+        lblReplaceImage.classList.remove('hidden');
+        lblReplaceImage.classList.add('inline-flex');
+
+        await showProgress(68, '3/4 建立預設分割線...', 'Placing initial 3×3 split lines...', 3);
+        applyGridPreset(3, 3, true);
+
+        await hideProgress('4/4 截圖已載入！請調整紅藍分割線並點擊排除唔要嘅格仔');
+        showToast('截圖已載入！拖拉紅藍線或撳格仔切換保留/排除');
+      } catch (err) {
+        console.error(err);
+        forceHideProgress();
+        showToast('載入圖片失敗，請再試一次。', true);
+      }
+    }
+
+    async function handleFile(file) {
+      if (!file) return;
+      if (!file.type.startsWith('image/') && !/\.(png|jpe?g|webp|gif|bmp|heic)$/i.test(file.name || '')) {
+        showToast('請選擇有效的圖片檔 (PNG / JPG / WebP)。', true);
+        resetAllFileInputs();
+        return;
+      }
+
+      await showProgress(10, '1/4 讀取圖片中...', `Reading ${file.name || 'image'}...`, 1);
+
+      const fallbackFileReader = () => {
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          const img = new Image();
+          img.onload = async () => {
+            resetAllFileInputs();
+            await loadDecodedImage(img, file.name || 'image');
+          };
+          img.onerror = () => {
+            resetAllFileInputs();
+            forceHideProgress();
+            showToast('無法讀取此圖片格式，請轉成 PNG 或 JPG 再試。', true);
+          };
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => {
+          resetAllFileInputs();
+          forceHideProgress();
+          showToast('讀取檔案失敗，請再試一次。', true);
+        };
+        reader.readAsDataURL(file);
+      };
+
+      try {
+        if (typeof URL !== 'undefined' && URL.createObjectURL) {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = async () => {
+            URL.revokeObjectURL(url);
+            resetAllFileInputs();
+            await loadDecodedImage(img, file.name || 'image');
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            fallbackFileReader();
+          };
+          img.src = url;
+        } else {
+          fallbackFileReader();
+        }
+      } catch (_) {
+        fallbackFileReader();
+      }
+    }
+
+    [fileInputHeader, fileInputMain, fileInputReplace].forEach((el) => {
+      el.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) handleFile(file);
+      });
+    });
+
+    // Drag & Drop + Clipboard Paste
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('border-emerald-400', 'bg-slate-900');
+    });
+    dropzone.addEventListener('dragleave', () => {
+      dropzone.classList.remove('border-emerald-400', 'bg-slate-900');
+    });
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('border-emerald-400', 'bg-slate-900');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleFile(e.dataTransfer.files[0]);
+      }
+    });
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          handleFile(item.getAsFile());
+          break;
+        }
+      }
+    });
+
+    // --- Mode Switcher ---
+    document.querySelectorAll('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mode-btn').forEach((b) => {
+          b.classList.remove('active', 'bg-emerald-500', 'text-slate-950', 'font-extrabold');
+          b.classList.add('text-slate-300', 'font-semibold');
+        });
+        btn.classList.add('active', 'bg-emerald-500', 'text-slate-950', 'font-extrabold');
+        btn.classList.remove('text-slate-300', 'font-semibold');
+
+        state.mode = btn.dataset.mode;
+        document.getElementById('toolbarLines').classList.toggle('hidden', state.mode !== 'lines');
+        document.getElementById('toolbarLines').classList.toggle('flex', state.mode === 'lines');
+        document.getElementById('toolbarBoxes').classList.toggle('hidden', state.mode !== 'boxes');
+        document.getElementById('toolbarBoxes').classList.toggle('flex', state.mode === 'boxes');
+        document.getElementById('toolbarBg').classList.toggle('hidden', state.mode !== 'bg');
+        document.getElementById('toolbarBg').classList.toggle('flex', state.mode === 'bg');
+        document.getElementById('toolbarBrush').classList.toggle('hidden', state.mode !== 'brush');
+        document.getElementById('toolbarBrush').classList.toggle('flex', state.mode === 'brush');
+
+        renderCompositeCanvas();
+      });
+    });
+
+    // --- Manual Split Lines Buttons ---
+    document.getElementById('btnAddHLine').addEventListener('click', () => {
+      if (!state.width) return;
+      const newY = Math.round(state.height * (0.25 + Math.random() * 0.5));
+      state.hLines.push(newY);
+      sortLines();
+      state.selectedLine = { type: 'h', index: state.hLines.indexOf(newY) };
+      renderCompositeCanvas();
+      showToast('已新增一條紅橫線，可用手指上下拖拉');
+    });
+
+    document.getElementById('btnAddVLine').addEventListener('click', () => {
+      if (!state.width) return;
+      const newX = Math.round(state.width * (0.25 + Math.random() * 0.5));
+      state.vLines.push(newX);
+      sortLines();
+      state.selectedLine = { type: 'v', index: state.vLines.indexOf(newX) };
+      renderCompositeCanvas();
+      showToast('已新增一條藍直線，可用手指左右拖拉');
+    });
+
+    document.getElementById('btnDeleteSelectedLine').addEventListener('click', () => {
+      if (!state.selectedLine) {
+        showToast('請先點選一條紅線或藍線再刪除！', true);
+        return;
+      }
+      if (state.selectedLine.type === 'h') {
+        state.hLines.splice(state.selectedLine.index, 1);
+      } else {
+        state.vLines.splice(state.selectedLine.index, 1);
+      }
+      state.selectedLine = null;
+      state.excludedCells.clear();
+      renderCompositeCanvas();
+      showToast('已刪除選中分割線');
+    });
+
+    document.getElementById('btnPreset3x3').addEventListener('click', () => {
+      applyGridPreset(3, 3, true);
+      showToast('已套用 3×3 快速分割線');
+    });
+
+    document.getElementById('btnPreset3x4').addEventListener('click', () => {
+      applyGridPreset(3, 4, true);
+      showToast('已套用 3×4 快速分割線');
+    });
+
+    document.getElementById('btnClearLines').addEventListener('click', () => {
+      state.hLines = [];
+      state.vLines = [];
+      state.excludedCells.clear();
+      state.selectedLine = null;
+      renderCompositeCanvas();
+      showToast('已清除全部分割線');
+    });
+
+    // --- Custom Box Controls ---
+    document.getElementById('btnUndoBox').addEventListener('click', () => {
+      state.customBoxes.pop();
+      renderCompositeCanvas();
+    });
+    document.getElementById('btnClearBoxes').addEventListener('click', () => {
+      state.customBoxes = [];
+      renderCompositeCanvas();
+    });
+
+    // --- Background Removal Controls ---
+    document.querySelectorAll('.bgmode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.bgmode-btn').forEach((b) => {
+          b.classList.remove('active', 'bg-emerald-500', 'text-slate-950', 'font-extrabold');
+          b.classList.add('bg-slate-800', 'text-slate-200', 'border', 'border-slate-700', 'font-bold');
+        });
+        btn.classList.add('active', 'bg-emerald-500', 'text-slate-950', 'font-extrabold');
+        btn.classList.remove('bg-slate-800', 'text-slate-200', 'border', 'border-slate-700', 'font-bold');
+        state.bgMode = btn.dataset.bgmode;
+      });
+    });
+
+    document.querySelectorAll('.brush-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.brush-btn').forEach((b) => {
+          b.classList.remove('active', 'bg-emerald-500', 'text-slate-950', 'font-extrabold');
+          b.classList.add('bg-slate-800', 'text-slate-200', 'border', 'border-slate-700', 'font-bold');
+        });
+        btn.classList.add('active', 'bg-emerald-500', 'text-slate-950', 'font-extrabold');
+        btn.classList.remove('bg-slate-800', 'text-slate-200', 'border', 'border-slate-700', 'font-bold');
+        state.brushType = btn.dataset.brush;
+      });
+    });
+
+    document.getElementById('sliderTolerance').addEventListener('input', (e) => {
+      state.tolerance = parseInt(e.target.value, 10);
+      document.getElementById('valTolerance').textContent = state.tolerance;
+    });
+    document.getElementById('sliderBrush').addEventListener('input', (e) => {
+      state.brushSize = parseInt(e.target.value, 10);
+      document.getElementById('valBrush').textContent = `${state.brushSize}px`;
+    });
+
+    function pushHistory() {
+      if (!state.width) return;
+      if (state.history.length >= 10) state.history.shift();
+      state.history.push(workCtx.getImageData(0, 0, state.width, state.height));
+      updateUndoButtons();
+    }
+
+    function updateUndoButtons() {
+      const disabled = state.history.length === 0;
+      document.getElementById('btnUndoBg').disabled = disabled;
+      document.getElementById('btnUndoBrush').disabled = disabled;
+    }
+
+    function undoWorkCanvas() {
+      if (state.history.length === 0) return;
+      const prev = state.history.pop();
+      workCtx.putImageData(prev, 0, 0);
+      updateUndoButtons();
+      renderCompositeCanvas();
+      showToast('已還原上一步去背/筆刷');
+    }
+
+    document.getElementById('btnUndoBg').addEventListener('click', undoWorkCanvas);
+    document.getElementById('btnUndoBrush').addEventListener('click', undoWorkCanvas);
+
+    btnResetSource.addEventListener('click', () => {
+      if (!state.originalImage) return;
+      pushHistory();
+      workCtx.clearRect(0, 0, state.width, state.height);
+      workCtx.drawImage(state.originalImage, 0, 0, state.width, state.height);
+      renderCompositeCanvas();
+      showToast('已還原為未去背原圖');
+    });
+
+    document.getElementById('btnClearAll').addEventListener('click', () => {
+      state.originalImage = null;
+      state.width = 0;
+      state.height = 0;
+      state.history = [];
+      state.hLines = [];
+      state.vLines = [];
+      state.excludedCells.clear();
+      state.customBoxes = [];
+      state.stickers = [];
+      resetAllFileInputs();
+      editorContainer.classList.add('hidden');
+      editorContainer.classList.remove('flex');
+      dropzone.classList.remove('hidden');
+      btnResetSource.classList.add('hidden');
+      lblReplaceImage.classList.add('hidden');
+      renderStickerGrid();
+      updateUndoButtons();
+      showToast('已全部重設！');
+    });
+
+    // --- Flood Fill & Global Color Key Algorithms ---
+    function floodFillRemoveAt(startX, startY, tolerance, saveUndo = true) {
+      const w = state.width;
+      const h = state.height;
+      const imgData = workCtx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+
+      const sIdx = (startY * w + startX) * 4;
+      if (data[sIdx + 3] === 0) return;
+      const targetR = data[sIdx];
+      const targetG = data[sIdx + 1];
+      const targetB = data[sIdx + 2];
+
+      if (saveUndo) pushHistory();
+
+      const visited = new Uint8Array(w * h);
+      const queue = new Int32Array(w * h);
+      let head = 0, tail = 0;
+
+      const startPos = startY * w + startX;
+      visited[startPos] = 1;
+      queue[tail++] = startPos;
+      const tolSq = tolerance * tolerance * 3;
+
+      while (head < tail) {
+        const pos = queue[head++];
+        data[pos * 4 + 3] = 0;
+        const x = pos % w;
+        const y = (pos - x) / w;
+
+        const neighbors = [];
+        if (x > 0) neighbors.push(pos - 1);
+        if (x < w - 1) neighbors.push(pos + 1);
+        if (y > 0) neighbors.push(pos - w);
+        if (y < h - 1) neighbors.push(pos + w);
+
+        for (let i = 0; i < neighbors.length; i++) {
+          const nPos = neighbors[i];
+          if (visited[nPos]) continue;
+          visited[nPos] = 1;
+          const nIdx = nPos * 4;
+          if (data[nIdx + 3] === 0) continue;
+          const dr = data[nIdx] - targetR;
+          const dg = data[nIdx + 1] - targetG;
+          const db = data[nIdx + 2] - targetB;
+          if (dr * dr + dg * dg + db * db <= tolSq) {
+            queue[tail++] = nPos;
+          }
+        }
+      }
+      workCtx.putImageData(imgData, 0, 0);
+      renderCompositeCanvas();
+    }
+
+    function globalColorKeyAt(targetR, targetG, targetB, tolerance, saveUndo = true) {
+      const w = state.width;
+      const h = state.height;
+      const imgData = workCtx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      if (saveUndo) pushHistory();
+
+      const isGreen = targetG > 140 && targetG > targetR * 1.4 && targetG > targetB * 1.4;
+      const tolSq = tolerance * tolerance * 3;
+
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 0) continue;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const dr = r - targetR, dg = g - targetG, db = b - targetB;
+        const distSq = dr * dr + dg * dg + db * db;
+        const greenArtifact = isGreen && (g > 95 && g > r * 1.35 && g > b * 1.35);
+
+        if (distSq <= tolSq || greenArtifact) {
+          data[i + 3] = 0;
+        }
+      }
+      workCtx.putImageData(imgData, 0, 0);
+      renderCompositeCanvas();
+    }
+
+    // Remove background inside a single cropped cell canvas from its outer perimeter (protects white interior!)
+    function cleanCellBackgroundFromEdges(cellCanvas, tolerance = 42) {
+      const cw = cellCanvas.width;
+      const ch = cellCanvas.height;
+      const ctx = cellCanvas.getContext('2d', { willReadFrequently: true });
+      const imgData = ctx.getImageData(0, 0, cw, ch);
+      const data = imgData.data;
+
+      // Sample dominant opaque color along the 4 edges of the cell
+      const buckets = new Map();
+      let transparentEdgeCount = 0;
+      let totalEdgeSamples = 0;
+
+      function sampleEdge(x, y) {
+        const idx = (y * cw + x) * 4;
+        totalEdgeSamples++;
+        if (data[idx + 3] < 40) {
+          transparentEdgeCount++;
+          return;
+        }
+        const r = data[idx], g = data[idx + 1], b = data[idx + 2];
+        const key = `${Math.round(r / 10) * 10},${Math.round(g / 10) * 10},${Math.round(b / 10) * 10}`;
+        const entry = buckets.get(key) || { count: 0, rSum: 0, gSum: 0, bSum: 0 };
+        entry.count++;
+        entry.rSum += r;
+        entry.gSum += g;
+        entry.bSum += b;
+        buckets.set(key, entry);
+      }
+
+      for (let x = 0; x < cw; x++) {
+        sampleEdge(x, 0);
+        sampleEdge(x, ch - 1);
+      }
+      for (let y = 0; y < ch; y++) {
+        sampleEdge(0, y);
+        sampleEdge(cw - 1, y);
+      }
+
+      // If cell border is already mostly transparent, skip edge flood
+      if (transparentEdgeCount / Math.max(1, totalEdgeSamples) > 0.75) return;
+
+      let best = null;
+      for (const entry of buckets.values()) {
+        if (!best || entry.count > best.count) best = entry;
+      }
+      if (!best) return;
+
+      const bgR = Math.round(best.rSum / best.count);
+      const bgG = Math.round(best.gSum / best.count);
+      const bgB = Math.round(best.bSum / best.count);
+      const isNeonGreen = bgG > 140 && bgG > bgR * 1.4 && bgG > bgB * 1.4;
+      const tolSq = tolerance * tolerance * 3;
+
+      if (isNeonGreen || state.bgMode === 'global') {
+        // Global key inside cell (clears trapped triangles between crossed legs)
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] === 0) continue;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const dr = r - bgR, dg = g - bgG, db = b - bgB;
+          const distSq = dr * dr + dg * dg + db * db;
+          const greenArtifact = isNeonGreen && (g > 95 && g > r * 1.35 && g > b * 1.35);
+          if (distSq <= tolSq || greenArtifact) {
+            data[i + 3] = 0;
+          }
+        }
+      } else {
+        // Edge-connected flood fill from all 4 outer borders of the cell (protects white koala / white eyes!)
+        const visited = new Uint8Array(cw * ch);
+        const queue = new Int32Array(cw * ch);
+        let head = 0, tail = 0;
+
+        function tryEnqueue(x, y) {
+          const pos = y * cw + x;
+          if (visited[pos]) return;
+          const idx = pos * 4;
+          if (data[idx + 3] === 0) return;
+          const dr = data[idx] - bgR;
+          const dg = data[idx + 1] - bgG;
+          const db = data[idx + 2] - bgB;
+          if (dr * dr + dg * dg + db * db <= tolSq) {
+            visited[pos] = 1;
+            queue[tail++] = pos;
+          }
+        }
+
+        for (let x = 0; x < cw; x++) {
+          tryEnqueue(x, 0);
+          tryEnqueue(x, ch - 1);
+        }
+        for (let y = 0; y < ch; y++) {
+          tryEnqueue(0, y);
+          tryEnqueue(cw - 1, y);
+        }
+
+        while (head < tail) {
+          const pos = queue[head++];
+          data[pos * 4 + 3] = 0;
+          const x = pos % cw;
+          const y = (pos - x) / cw;
+
+          if (x > 0) tryEnqueue(x - 1, y);
+          if (x < cw - 1) tryEnqueue(x + 1, y);
+          if (y > 0) tryEnqueue(x, y - 1);
+          if (y < ch - 1) tryEnqueue(x, y + 1);
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    document.getElementById('btnAutoBgDetect').addEventListener('click', () => {
+      if (!state.width) return;
+      const regions = getIncludedRegions();
+      if (regions.length === 0) {
+        showToast('請至少保留 1 個格仔！', true);
+        return;
+      }
+      pushHistory();
+      regions.forEach((reg) => {
+        const temp = document.createElement('canvas');
+        temp.width = reg.w;
+        temp.height = reg.h;
+        temp.getContext('2d').drawImage(state.workCanvas, reg.x, reg.y, reg.w, reg.h, 0, 0, reg.w, reg.h);
+        cleanCellBackgroundFromEdges(temp, state.tolerance);
+        workCtx.clearRect(reg.x, reg.y, reg.w, reg.h);
+        workCtx.drawImage(temp, reg.x, reg.y);
+      });
+      renderCompositeCanvas();
+      showToast('已自動清除各格背景並保留公仔內部白色！');
+    });
+
+    // --- Pointer Interaction on Composite Canvas ---
+    function getCanvasCoords(e) {
+      const rect = compositeCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const x = ((clientX - rect.left) / rect.width) * state.width;
+      const y = ((clientY - rect.top) / rect.height) * state.height;
+      return {
+        x: Math.max(0, Math.min(state.width - 1, x)),
+        y: Math.max(0, Math.min(state.height - 1, y))
+      };
+    }
+
+    function applyBrush(x, y) {
+      const r = state.brushSize / 2;
+      workCtx.save();
+      if (state.brushType === 'eraser') {
+        workCtx.globalCompositeOperation = 'destination-out';
+        workCtx.beginPath();
+        workCtx.arc(x, y, r, 0, Math.PI * 2);
+        workCtx.fill();
+      } else if (state.brushType === 'restore' && state.originalImage) {
+        workCtx.beginPath();
+        workCtx.arc(x, y, r, 0, Math.PI * 2);
+        workCtx.clip();
+        workCtx.drawImage(state.originalImage, 0, 0, state.width, state.height);
+      }
+      workCtx.restore();
+      renderCompositeCanvas();
+    }
+
+    compositeCanvas.addEventListener('pointerdown', (e) => {
+      if (!state.width) return;
+      e.preventDefault();
+      try { compositeCanvas.setPointerCapture(e.pointerId); } catch (_) {}
+      const pt = getCanvasCoords(e);
+
+      if (state.mode === 'lines') {
+        // Check if user grabbed an H-line or V-line within generous mobile touch threshold
+        const rect = compositeCanvas.getBoundingClientRect();
+        const hitThresholdX = (24 / rect.width) * state.width;
+        const hitThresholdY = (24 / rect.height) * state.height;
+
+        let bestH = -1, bestHDist = hitThresholdY;
+        state.hLines.forEach((y, idx) => {
+          const d = Math.abs(pt.y - y);
+          if (d < bestHDist) {
+            bestHDist = d;
+            bestH = idx;
+          }
+        });
+
+        let bestV = -1, bestVDist = hitThresholdX;
+        state.vLines.forEach((x, idx) => {
+          const d = Math.abs(pt.x - x);
+          if (d < bestVDist) {
+            bestVDist = d;
+            bestV = idx;
+          }
+        });
+
+        if (bestH !== -1 && (bestV === -1 || bestHDist / hitThresholdY <= bestVDist / hitThresholdX)) {
+          state.selectedLine = { type: 'h', index: bestH };
+          state.draggingLine = { type: 'h', index: bestH, moved: false };
+          renderCompositeCanvas();
+          return;
+        }
+        if (bestV !== -1) {
+          state.selectedLine = { type: 'v', index: bestV };
+          state.draggingLine = { type: 'v', index: bestV, moved: false };
+          renderCompositeCanvas();
+          return;
+        }
+
+        // Otherwise, toggle inclusion / exclusion of the tapped grid cell!
+        const cells = getGridCells();
+        const tappedCell = cells.find((c) => pt.x >= c.x && pt.x <= c.x + c.w && pt.y >= c.y && pt.y <= c.y + c.h);
+        if (tappedCell) {
+          if (state.excludedCells.has(tappedCell.key)) {
+            state.excludedCells.delete(tappedCell.key);
+          } else {
+            state.excludedCells.add(tappedCell.key);
+          }
+          renderCompositeCanvas();
+        }
+      } else if (state.mode === 'boxes') {
+        // Check if tapping inside an existing custom box to toggle exclusion
+        const hitIdx = [...state.customBoxes].reverse().findIndex(
+          (b) => pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h
+        );
+        if (hitIdx !== -1) {
+          const realIdx = state.customBoxes.length - 1 - hitIdx;
+          state.customBoxes[realIdx].excluded = !state.customBoxes[realIdx].excluded;
+          renderCompositeCanvas();
+          return;
+        }
+        state.drawingBoxStart = pt;
+        state.drawingBoxCurrent = pt;
+      } else if (state.mode === 'bg') {
+        const ix = Math.floor(pt.x);
+        const iy = Math.floor(pt.y);
+        const px = workCtx.getImageData(ix, iy, 1, 1).data;
+        if (px[3] === 0) return;
+        if (state.bgMode === 'flood') {
+          floodFillRemoveAt(ix, iy, state.tolerance, true);
+          showToast('已清除相連背景（公仔內部白色已保留）');
+        } else {
+          globalColorKeyAt(px[0], px[1], px[2], state.tolerance, true);
+          showToast('已全圖清除相近顏色');
+        }
+      } else if (state.mode === 'brush') {
+        pushHistory();
+        state.isBrushing = true;
+        applyBrush(pt.x, pt.y);
+      }
+    });
+
+    compositeCanvas.addEventListener('pointermove', (e) => {
+      if (!state.width) return;
+      const pt = getCanvasCoords(e);
+
+      if (state.mode === 'lines' && state.draggingLine) {
+        e.preventDefault();
+        state.draggingLine.moved = true;
+        if (state.draggingLine.type === 'h') {
+          state.hLines[state.draggingLine.index] = Math.round(Math.max(4, Math.min(state.height - 4, pt.y)));
+        } else {
+          state.vLines[state.draggingLine.index] = Math.round(Math.max(4, Math.min(state.width - 4, pt.x)));
+        }
+        renderCompositeCanvas();
+      } else if (state.mode === 'boxes' && state.drawingBoxStart) {
+        e.preventDefault();
+        state.drawingBoxCurrent = pt;
+        renderCompositeCanvas();
+      } else if (state.mode === 'brush' && state.isBrushing) {
+        e.preventDefault();
+        applyBrush(pt.x, pt.y);
+      }
+    });
+
+    compositeCanvas.addEventListener('pointerup', (e) => {
+      try { compositeCanvas.releasePointerCapture(e.pointerId); } catch (_) {}
+
+      if (state.draggingLine) {
+        if (state.draggingLine.moved) {
+          const val = state.draggingLine.type === 'h'
+            ? state.hLines[state.draggingLine.index]
+            : state.vLines[state.draggingLine.index];
+          sortLines();
+          if (state.draggingLine.type === 'h') {
+            state.selectedLine = { type: 'h', index: state.hLines.indexOf(val) };
+          } else {
+            state.selectedLine = { type: 'v', index: state.vLines.indexOf(val) };
+          }
+          renderCompositeCanvas();
+        }
+        state.draggingLine = null;
+      }
+
+      if (state.drawingBoxStart && state.drawingBoxCurrent) {
+        const x = Math.round(Math.min(state.drawingBoxStart.x, state.drawingBoxCurrent.x));
+        const y = Math.round(Math.min(state.drawingBoxStart.y, state.drawingBoxCurrent.y));
+        const w = Math.round(Math.abs(state.drawingBoxCurrent.x - state.drawingBoxStart.x));
+        const h = Math.round(Math.abs(state.drawingBoxCurrent.y - state.drawingBoxStart.y));
+        state.drawingBoxStart = null;
+        state.drawingBoxCurrent = null;
+        if (w > 16 && h > 16) {
+          state.customBoxes.push({ x, y, w, h, excluded: false });
+        }
+        renderCompositeCanvas();
+      }
+
+      state.isBrushing = false;
+    });
+
+    // --- Trim Transparent Margins Inside a Cell Canvas ---
+    function trimTransparentCanvas(srcCanvas, pad = 2) {
+      const w = srcCanvas.width;
+      const h = srcCanvas.height;
+      const data = srcCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+      let minX = w, maxX = 0, minY = h, maxY = 0;
+      let opaqueCount = 0;
+
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (data[(y * w + x) * 4 + 3] > 28) {
+            opaqueCount++;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (opaqueCount < 15 || maxX <= minX || maxY <= minY) return null;
+
+      const tx = Math.max(0, minX - pad);
+      const ty = Math.max(0, minY - pad);
+      const tw = Math.min(w - tx, maxX - minX + 1 + pad * 2);
+      const th = Math.min(h - ty, maxY - minY + 1 + pad * 2);
+
+      const trimmed = document.createElement('canvas');
+      trimmed.width = tw;
+      trimmed.height = th;
+      trimmed.getContext('2d').drawImage(srcCanvas, tx, ty, tw, th, 0, 0, tw, th);
+      return trimmed;
+    }
+
+    // --- Cut Stickers Along Manual Split Lines / Boxes ---
+    document.getElementById('btnCutStickers').addEventListener('click', async () => {
+      if (!state.width) {
+        showToast('請先上載截圖！', true);
+        return;
+      }
+
+      const regions = getIncludedRegions();
+      if (regions.length === 0) {
+        showToast('未有保留嘅格仔！請點擊格仔切換為「✅ 保留」。', true);
+        return;
+      }
+
+      const autoBg = document.getElementById('chkAutoRemoveBgOnCut').checked;
+      const capped = regions.slice(0, 30);
+      state.stickers = [];
+
+      for (let i = 0; i < capped.length; i++) {
+        const pct = Math.round(((i + 1) / capped.length) * 95);
+        await showProgress(
+          pct,
+          `3/4 正在切出貼圖 (${i + 1} / ${capped.length})...`,
+          `Cutting, cleaning background & adding white border #${i + 1}...`,
+          3
+        );
+
+        const reg = capped[i];
+        const cellCanvas = document.createElement('canvas');
+        cellCanvas.width = reg.w;
+        cellCanvas.height = reg.h;
+        cellCanvas.getContext('2d').drawImage(state.workCanvas, reg.x, reg.y, reg.w, reg.h, 0, 0, reg.w, reg.h);
+
+        if (autoBg) {
+          cleanCellBackgroundFromEdges(cellCanvas, state.tolerance);
+        }
+
+        const trimmed = trimTransparentCanvas(cellCanvas, 2) || cellCanvas;
+
+        const stickerObj = {
+          id: 'stk_' + Date.now() + '_' + i,
+          rawCanvas: trimmed,
+          finalCanvas: document.createElement('canvas')
+        };
+        renderSingleSticker(stickerObj);
+        state.stickers.push(stickerObj);
+      }
+
+      renderStickerGrid();
+      await hideProgress(`4/4 完成！已成功切出 ${state.stickers.length} 張貼圖`);
+      showToast(`已成功切出 ${state.stickers.length} 張貼圖！可下載 .wastickers 匯入 WhatsApp`);
+    });
+
+    // --- Render 512x512 Sticker with White Die-Cut Outline ---
+    function renderSingleSticker(sticker) {
+      const size = 512;
+      const canvas = sticker.finalCanvas;
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, size, size);
+
+      const borderW = state.outlineEnabled ? state.outlineWidth : 0;
+      const pad = state.padding + borderW + (state.shadowEnabled ? 6 : 0);
+
+      const availW = Math.max(64, size - pad * 2);
+      const availH = Math.max(64, size - pad * 2);
+
+      const rw = sticker.rawCanvas.width;
+      const rh = sticker.rawCanvas.height;
+      const scale = Math.min(availW / rw, availH / rh);
+      const drawW = Math.round(rw * scale);
+      const drawH = Math.round(rh * scale);
+      const drawX = Math.round((size - drawW) / 2);
+      const drawY = Math.round((size - drawH) / 2);
+
+      if (borderW > 0) {
+        const silCanvas = document.createElement('canvas');
+        silCanvas.width = size;
+        silCanvas.height = size;
+        const sCtx = silCanvas.getContext('2d');
+
+        sCtx.drawImage(sticker.rawCanvas, drawX, drawY, drawW, drawH);
+        sCtx.globalCompositeOperation = 'source-in';
+        sCtx.fillStyle = state.outlineColor;
+        sCtx.fillRect(0, 0, size, size);
+
+        const outlineCanvas = document.createElement('canvas');
+        outlineCanvas.width = size;
+        outlineCanvas.height = size;
+        const oCtx = outlineCanvas.getContext('2d');
+
+        const steps = Math.max(20, borderW * 2);
+        for (let r = borderW; r >= 1; r -= Math.max(1, borderW / 3)) {
+          for (let i = 0; i < steps; i++) {
+            const angle = (i / steps) * Math.PI * 2;
+            oCtx.drawImage(silCanvas, Math.cos(angle) * r, Math.sin(angle) * r);
+          }
+        }
+
+        ctx.save();
+        if (state.shadowEnabled) {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+          ctx.shadowBlur = 10;
+          ctx.shadowOffsetY = 4;
+        }
+        ctx.drawImage(outlineCanvas, 0, 0);
+        ctx.restore();
+      } else if (state.shadowEnabled) {
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.32)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 3;
+        ctx.drawImage(sticker.rawCanvas, drawX, drawY, drawW, drawH);
+        ctx.restore();
+      }
+
+      ctx.drawImage(sticker.rawCanvas, drawX, drawY, drawW, drawH);
+    }
+
+    function rerenderAllStickers() {
+      state.stickers.forEach((s) => renderSingleSticker(s));
+      renderStickerGrid();
+    }
+
+    document.getElementById('chkOutline').addEventListener('change', (e) => {
+      state.outlineEnabled = e.target.checked;
+      rerenderAllStickers();
+    });
+    document.getElementById('outlineColor').addEventListener('input', (e) => {
+      state.outlineColor = e.target.value;
+      rerenderAllStickers();
+    });
+    document.getElementById('sliderOutlineWidth').addEventListener('input', (e) => {
+      state.outlineWidth = parseInt(e.target.value, 10);
+      document.getElementById('valOutlineWidth').textContent = `${state.outlineWidth}px`;
+      rerenderAllStickers();
+    });
+    document.getElementById('sliderPadding').addEventListener('input', (e) => {
+      state.padding = parseInt(e.target.value, 10);
+      document.getElementById('valPadding').textContent = `${state.padding}px`;
+      rerenderAllStickers();
+    });
+    document.getElementById('chkShadow').addEventListener('change', (e) => {
+      state.shadowEnabled = e.target.checked;
+      rerenderAllStickers();
+    });
+
+    // --- Sticker Pack Preview UI ---
+    function renderStickerGrid() {
+      const count = state.stickers.length;
+      packCountBadge.textContent = `${count} / 30`;
+
+      if (count === 0) {
+        emptyPackState.classList.remove('hidden');
+        stickerGrid.classList.add('hidden');
+        btnClearPack.classList.add('hidden');
+        packMinWarning.classList.add('hidden');
+        btnExportWastickers.disabled = true;
+        btnExportZip.disabled = true;
+        return;
+      }
+
+      emptyPackState.classList.add('hidden');
+      stickerGrid.classList.remove('hidden');
+      btnClearPack.classList.remove('hidden');
+
+      if (count < 3) {
+        packMinWarning.classList.remove('hidden');
+        btnExportWastickers.disabled = true;
+      } else {
+        packMinWarning.classList.add('hidden');
+        btnExportWastickers.disabled = false;
+      }
+      btnExportZip.disabled = false;
+
+      stickerGrid.innerHTML = '';
+      state.stickers.forEach((sticker, index) => {
+        const card = document.createElement('div');
+        card.className = 'relative bg-slate-950 border border-slate-800 hover:border-emerald-500/70 rounded-xl p-2 flex flex-col gap-1.5 transition';
+
+        const trayBadge = index === 0
+          ? `<span class="absolute top-1.5 left-1.5 z-10 text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500 text-slate-950 shadow">TRAY</span>`
+          : `<span class="absolute top-1.5 left-1.5 z-10 text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-900/85 text-slate-300">#${index + 1}</span>`;
+
+        const dataUrl = sticker.finalCanvas.toDataURL('image/png');
+        card.innerHTML = `
+          ${trayBadge}
+          <button type="button" data-action="delete" data-id="${sticker.id}" title="刪除貼圖" class="absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-full bg-rose-600/95 hover:bg-rose-500 text-white text-xs font-bold flex items-center justify-center shadow">×</button>
+          <div class="w-full aspect-square rounded-lg checkerboard overflow-hidden flex items-center justify-center">
+            <img src="${dataUrl}" class="w-full h-full object-contain" alt="Sticker ${index + 1}" />
+          </div>
+          <div class="grid grid-cols-2 gap-1 pt-0.5">
+            <button type="button" data-action="dl-webp" data-id="${sticker.id}" class="py-1.5 px-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500 hover:text-slate-950 text-emerald-300 text-[10px] font-bold transition">
+              WebP
+            </button>
+            <button type="button" data-action="dl-png" data-id="${sticker.id}" class="py-1.5 px-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold transition">
+              PNG
+            </button>
+          </div>
+        `;
+        stickerGrid.appendChild(card);
+      });
+    }
+
+    stickerGrid.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      const idx = state.stickers.findIndex((s) => s.id === id);
+      if (idx === -1) return;
+      const sticker = state.stickers[idx];
+
+      if (action === 'delete') {
+        state.stickers.splice(idx, 1);
+        renderStickerGrid();
+      } else if (action === 'dl-webp') {
+        const blob = await canvasToWhatsAppWebP(sticker.finalCanvas);
+        triggerDownload(blob, `sticker_${String(idx + 1).padStart(2, '0')}.webp`);
+      } else if (action === 'dl-png') {
+        sticker.finalCanvas.toBlob((blob) => {
+          triggerDownload(blob, `sticker_${String(idx + 1).padStart(2, '0')}.png`);
+        }, 'image/png');
+      }
+    });
+
+    btnClearPack.addEventListener('click', () => {
+      state.stickers = [];
+      renderStickerGrid();
+      showToast('已清空貼圖預覽');
+    });
+
+    // --- Export .wastickers & ZIP ---
+    async function canvasToWhatsAppWebP(canvas) {
+      let quality = 0.92;
+      let blob = await new Promise((res) => canvas.toBlob(res, 'image/webp', quality));
+      while (blob && blob.size > 98 * 1024 && quality > 0.3) {
+        quality -= 0.1;
+        blob = await new Promise((res) => canvas.toBlob(res, 'image/webp', quality));
+      }
+      if (!blob) {
+        blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      }
+      return blob;
+    }
+
+    async function generateTrayIconBlob(firstStickerCanvas) {
+      const trayCanvas = document.createElement('canvas');
+      trayCanvas.width = 96;
+      trayCanvas.height = 96;
+      const tCtx = trayCanvas.getContext('2d');
+      tCtx.clearRect(0, 0, 96, 96);
+      tCtx.drawImage(firstStickerCanvas, 0, 0, 96, 96);
+      return await new Promise((res) => trayCanvas.toBlob(res, 'image/png'));
+    }
+
+    async function blobToUint8(blob) {
+      return new Uint8Array(await blob.arrayBuffer());
+    }
+
+    function triggerDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 2500);
+    }
+
+    btnExportWastickers.addEventListener('click', async () => {
+      if (state.stickers.length < 3) {
+        showToast('最少需要 3 張貼圖先可以匯出 .wastickers！', true);
+        return;
+      }
+
+      try {
+        await showProgress(15, '1/4 正在建立貼圖包設定...', 'Preparing title.txt, author.txt & 96×96 tray.png...', 1);
+        const title = (document.getElementById('packTitle').value || 'My Sticker Pack').trim();
+        const author = (document.getElementById('packAuthor').value || 'Sticker Studio').trim();
+        const identifier = title.toLowerCase().replace(/[^a-z0-9]/g, '') || 'customstickerpack';
+
+        const trayBlob = await generateTrayIconBlob(state.stickers[0].finalCanvas);
+        const trayBytes = await blobToUint8(trayBlob);
+
+        const zipEntries = [
+          { name: 'title.txt', data: PureZipBuilder.encodeUtf8(title) },
+          { name: 'author.txt', data: PureZipBuilder.encodeUtf8(author) },
+          { name: 'identifier.txt', data: PureZipBuilder.encodeUtf8(identifier) },
+          { name: 'name.txt', data: PureZipBuilder.encodeUtf8(title) },
+          { name: 'publisher.txt', data: PureZipBuilder.encodeUtf8(author) },
+          { name: 'tray.png', data: trayBytes },
+          { name: 'tray_image.png', data: trayBytes }
+        ];
+
+        const total = state.stickers.length;
+        for (let i = 0; i < total; i++) {
+          const pct = 25 + Math.round(((i + 1) / total) * 65);
+          await showProgress(pct, `3/4 正在打包第 ${i + 1} / ${total} 張...`, `Encoding 512×512 sticker #${i + 1}...`, 3);
+          const webpBlob = await canvasToWhatsAppWebP(state.stickers[i].finalCanvas);
+          const numStr = String(i + 1).padStart(2, '0');
+          zipEntries.push({
+            name: `${numStr}.webp`,
+            data: await blobToUint8(webpBlob)
+          });
+        }
+
+        const outBlob = PureZipBuilder.buildZipBlob(zipEntries);
+        const safeName = title.replace(/[^a-zA-Z0-9_\-\u4e00-\u9fa5]/g, '_') || 'stickers';
+        triggerDownload(outBlob, `${safeName}.wastickers`);
+
+        await hideProgress(`4/4 已下載 ${safeName}.wastickers！`);
+        showToast(`已下載 ${safeName}.wastickers！請用 Sticker Maker Studio 打開`);
+      } catch (err) {
+        console.error(err);
+        forceHideProgress();
+        showToast('產生 .wastickers 失敗，請再試一次。', true);
+      }
+    });
+
+    btnExportZip.addEventListener('click', async () => {
+      if (state.stickers.length === 0) return;
+      try {
+        await showProgress(20, '1/4 正在打包透明 PNG ZIP...', 'Preparing 512×512 PNG files...', 1);
+        const trayBlob = await generateTrayIconBlob(state.stickers[0].finalCanvas);
+        const zipEntries = [{ name: 'tray_96x96.png', data: await blobToUint8(trayBlob) }];
+
+        const total = state.stickers.length;
+        for (let i = 0; i < total; i++) {
+          const pct = 30 + Math.round(((i + 1) / total) * 65);
+          await showProgress(pct, `3/4 正在加入第 ${i + 1} / ${total} 張 PNG...`, `Adding sticker_${i + 1}.png...`, 3);
+          const pngBlob = await new Promise((res) => state.stickers[i].finalCanvas.toBlob(res, 'image/png'));
+          zipEntries.push({
+            name: `sticker_${String(i + 1).padStart(2, '0')}.png`,
+            data: await blobToUint8(pngBlob)
+          });
+        }
+
+        const outBlob = PureZipBuilder.buildZipBlob(zipEntries);
+        triggerDownload(outBlob, 'whatsapp_stickers_png.zip');
+        await hideProgress('4/4 已下載全部透明 PNG (ZIP)！');
+        showToast('已下載全部透明 PNG (ZIP)！');
+      } catch (err) {
+        console.error(err);
+        forceHideProgress();
+        showToast('建立 ZIP 失敗，請再試一次。', true);
+      }
+    });
+
+    // --- Help Modal ---
+    const helpModal = document.getElementById('helpModal');
+    document.getElementById('btnHelp').addEventListener('click', () => {
+      helpModal.classList.remove('hidden');
+      helpModal.classList.add('flex');
+    });
+    ['btnCloseHelp', 'btnGotItHelp'].forEach((id) => {
+      document.getElementById(id).addEventListener('click', () => {
+        helpModal.classList.add('hidden');
+        helpModal.classList.remove('flex');
+      });
+    });
+  </script>
+</body>
+</html>
